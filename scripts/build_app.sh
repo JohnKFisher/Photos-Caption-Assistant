@@ -9,15 +9,29 @@ EXECUTABLE_NAME="PhotosCaptionAssistant"
 APP_BUNDLE="$ROOT_DIR/dist/$APP_NAME.app"
 ARM64_TRIPLE="arm64-apple-macosx15.0"
 X86_64_TRIPLE="x86_64-apple-macosx15.0"
-ARM64_BINARY="$ROOT_DIR/.build/arm64-apple-macosx/release/$EXECUTABLE_NAME"
-X86_64_BINARY="$ROOT_DIR/.build/x86_64-apple-macosx/release/$EXECUTABLE_NAME"
-UNIVERSAL_DIR="$ROOT_DIR/.build/universal-apple-macosx/release"
+ARM64_SCRATCH_PATH="$ROOT_DIR/.build/packaging/$ARM64_TRIPLE"
+X86_64_SCRATCH_PATH="$ROOT_DIR/.build/packaging/$X86_64_TRIPLE"
+UNIVERSAL_DIR="$ROOT_DIR/.build/packaging/universal"
 UNIVERSAL_BINARY="$UNIVERSAL_DIR/$EXECUTABLE_NAME"
 ICON_PATH="$ROOT_DIR/Sources/PhotosCaptionAssistant/Resources/AppIcon.icns"
+ENTITLEMENTS_PATH="$ROOT_DIR/Sources/PhotosCaptionAssistant/Resources/PhotosCaptionAssistant.entitlements"
 CODE_SIGN_IDENTITY="${MACOS_CODESIGN_IDENTITY:-}"
 
 plist_read() {
   /usr/libexec/PlistBuddy -c "Print :$2" "$1"
+}
+
+swift_bin_path() {
+  local triple="$1"
+  local scratch_path="$2"
+
+  swift build \
+    --show-bin-path \
+    -c release \
+    --triple "$triple" \
+    --scratch-path "$scratch_path" \
+    --package-path "$ROOT_DIR" \
+    --product "$EXECUTABLE_NAME"
 }
 
 if [[ ! -f "$INFO_PLIST_SOURCE" ]]; then
@@ -35,6 +49,11 @@ if [[ ! -f "$ICON_PATH" ]]; then
   exit 1
 fi
 
+if [[ ! -f "$ENTITLEMENTS_PATH" ]]; then
+  echo "Missing signing entitlements: $ENTITLEMENTS_PATH" >&2
+  exit 1
+fi
+
 CURRENT_VERSION="$(plist_read "$INFO_PLIST_SOURCE" CFBundleShortVersionString)"
 CURRENT_BUILD="$(plist_read "$INFO_PLIST_SOURCE" CFBundleVersion)"
 
@@ -48,8 +67,23 @@ if [[ ! "$CURRENT_BUILD" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
-swift build -c release --triple "$ARM64_TRIPLE" --package-path "$ROOT_DIR" --product "$EXECUTABLE_NAME"
-swift build -c release --triple "$X86_64_TRIPLE" --package-path "$ROOT_DIR" --product "$EXECUTABLE_NAME"
+ARM64_BIN_PATH="$(swift_bin_path "$ARM64_TRIPLE" "$ARM64_SCRATCH_PATH")"
+X86_64_BIN_PATH="$(swift_bin_path "$X86_64_TRIPLE" "$X86_64_SCRATCH_PATH")"
+ARM64_BINARY="$ARM64_BIN_PATH/$EXECUTABLE_NAME"
+X86_64_BINARY="$X86_64_BIN_PATH/$EXECUTABLE_NAME"
+
+swift build \
+  -c release \
+  --triple "$ARM64_TRIPLE" \
+  --scratch-path "$ARM64_SCRATCH_PATH" \
+  --package-path "$ROOT_DIR" \
+  --product "$EXECUTABLE_NAME"
+swift build \
+  -c release \
+  --triple "$X86_64_TRIPLE" \
+  --scratch-path "$X86_64_SCRATCH_PATH" \
+  --package-path "$ROOT_DIR" \
+  --product "$EXECUTABLE_NAME"
 
 if [[ ! -f "$ARM64_BINARY" ]]; then
   echo "Missing arm64 release binary: $ARM64_BINARY" >&2
@@ -58,6 +92,18 @@ fi
 
 if [[ ! -f "$X86_64_BINARY" ]]; then
   echo "Missing x86_64 release binary: $X86_64_BINARY" >&2
+  exit 1
+fi
+
+ARM64_ARCHS="$(lipo -archs "$ARM64_BINARY")"
+if [[ "$ARM64_ARCHS" != "arm64" ]]; then
+  echo "Expected an arm64-only release binary, found '$ARM64_ARCHS': $ARM64_BINARY" >&2
+  exit 1
+fi
+
+X86_64_ARCHS="$(lipo -archs "$X86_64_BINARY")"
+if [[ "$X86_64_ARCHS" != "x86_64" ]]; then
+  echo "Expected an x86_64-only release binary, found '$X86_64_ARCHS': $X86_64_BINARY" >&2
   exit 1
 fi
 
@@ -70,6 +116,12 @@ if [[ ! -f "$UNIVERSAL_BINARY" ]]; then
 fi
 
 UNIVERSAL_ARCHS="$(lipo -archs "$UNIVERSAL_BINARY")"
+for required_arch in arm64 x86_64; do
+  if [[ " $UNIVERSAL_ARCHS " != *" $required_arch "* ]]; then
+    echo "Universal release binary is missing $required_arch: $UNIVERSAL_BINARY ($UNIVERSAL_ARCHS)" >&2
+    exit 1
+  fi
+done
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/Prompts"
@@ -117,12 +169,51 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 PLIST
 
 printf 'APPL????' > "$APP_BUNDLE/Contents/PkgInfo"
+
+APP_INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
+APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
+if [[ ! -x "$APP_EXECUTABLE" ]]; then
+  echo "Missing executable in app bundle: $APP_EXECUTABLE" >&2
+  exit 1
+fi
+
+if [[ "$(plist_read "$APP_INFO_PLIST" CFBundleExecutable)" != "$EXECUTABLE_NAME" ]]; then
+  echo "Bundle executable name does not match: $APP_INFO_PLIST" >&2
+  exit 1
+fi
+
+if [[ "$(plist_read "$APP_INFO_PLIST" CFBundleShortVersionString)" != "$CURRENT_VERSION" || \
+      "$(plist_read "$APP_INFO_PLIST" CFBundleVersion)" != "$CURRENT_BUILD" ]]; then
+  echo "Version metadata does not match the source Info.plist: $APP_INFO_PLIST" >&2
+  exit 1
+fi
+
+plutil -lint "$APP_INFO_PLIST" >/dev/null
+cmp -s "$ICON_PATH" "$APP_BUNDLE/Contents/Resources/AppIcon.icns" || {
+  echo "App icon was not packaged correctly." >&2
+  exit 1
+}
+cmp -s "$PROMPTS_SOURCE_DIR/photoprompt.txt" "$APP_BUNDLE/Contents/Resources/Prompts/photoprompt.txt" || {
+  echo "Photo prompt was not packaged correctly." >&2
+  exit 1
+}
+cmp -s "$PROMPTS_SOURCE_DIR/videoprompt.txt" "$APP_BUNDLE/Contents/Resources/Prompts/videoprompt.txt" || {
+  echo "Video prompt was not packaged correctly." >&2
+  exit 1
+}
+
 xattr -cr "$APP_BUNDLE"
 
 if [[ -n "$CODE_SIGN_IDENTITY" ]]; then
-  codesign --force --sign "$CODE_SIGN_IDENTITY" --options runtime --timestamp "$APP_BUNDLE"
+  codesign --force --sign "$CODE_SIGN_IDENTITY" --options runtime --timestamp \
+    --entitlements "$ENTITLEMENTS_PATH" "$APP_BUNDLE"
 else
   codesign --force --sign - "$APP_BUNDLE"
+fi
+
+# Managed folders can reattach Finder metadata after the bundle is copied.
+if xattr -p com.apple.FinderInfo "$APP_BUNDLE" >/dev/null 2>&1; then
+  xattr -d com.apple.FinderInfo "$APP_BUNDLE"
 fi
 
 codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
