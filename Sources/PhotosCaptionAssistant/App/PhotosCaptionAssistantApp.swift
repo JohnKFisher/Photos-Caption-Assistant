@@ -64,6 +64,7 @@ struct PhotosCaptionAssistantApp: App {
         Window("Preview", id: AppSceneID.preview) {
             PreviewWindowView(viewModel: viewModel)
         }
+        .windowManagerRole(.principal)
         .defaultSize(width: 1320, height: 860)
         .restorationBehavior(.disabled)
 

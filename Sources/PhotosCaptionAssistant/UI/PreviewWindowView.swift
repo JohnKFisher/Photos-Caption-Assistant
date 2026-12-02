@@ -42,6 +42,8 @@ struct PreviewWindowView: View {
                 .keyboardShortcut(.cancelAction)
             }
         }
+        .windowFullScreenBehavior(.enabled)
+        .windowToolbarFullScreenVisibility(.onHover)
         .onAppear {
             viewModel.openImmersivePreview()
             applyInitialPresentationBehaviorIfNeeded()
