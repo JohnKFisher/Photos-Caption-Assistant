@@ -54,8 +54,8 @@ Automated tests use test doubles and temporary fixtures. They must not modify a 
 
 - Publisher request: `f87238d0-4690-4437-ad6d-f4ad1e76d8a0`.
 - Retained build: `/Volumes/5TB External/Development/Builds/PhotosCaptionAssistant-Public-v4.6.6-build28`.
-- Cernan publication state: `installed_verified`; the stable `Photos Caption Assistant.app` is build 28. The published copy passed the existing private-delivery verification with only the qualified outer-bundle FinderInfo warning. Jemison confirmation is pending.
-- The version-numbered `Photos Caption Assistant 4.6.6 (27).app` remains in Homegrown Apps for rollback until owner acceptance.
+- Cernan publication state: `installed_verified`; the stable `Photos Caption Assistant.app` is build 28. The published copy passed the existing private-delivery verification with only the qualified outer-bundle FinderInfo warning. Jemison cross-Mac verification and owner runtime acceptance passed on 2026-12-05.
+- Owner acceptance: Photos Caption Assistant 4.6.6 (28) passed runtime acceptance on Cernan and Jemison on 2026-12-05. The old `Photos Caption Assistant 4.6.6 (27).app` was moved to Trash after acceptance; the stable build 28 remains in Homegrown Apps. Permanent retained build archives were preserved.
 - The publisher's strict retained-DMG verifier reported `dmg.format` and `dmg.mount` unverified in its App Sandbox (`hdiutil attach` returned `Device not configured`). The original candidate DMG passed full verification before submission. Publisher evidence records the byte-identical preflight result and successful in-sandbox signature, stapler, and Gatekeeper checks; retention and publication completed. No manual delivery or central-service change was needed.
 
 ### Owner acceptance
@@ -66,4 +66,4 @@ From Jemison, confirm iCloud delivery and record the result on Cernan:
 ssh cernan '$HOME/Development/Tools/sidelark-publishing/bin/sidelark-publish remote-script' | /bin/sh -s -- f87238d0-4690-4437-ad6d-f4ad1e76d8a0
 ```
 
-Then launch the stable app from Homegrown Apps on Cernan and Jemison. Confirm About shows 4.6.6 (28), Settings opens with existing preferences intact, and Diagnostics reveals the local malformed-response folder. This smoke test does not require writing metadata to a Photos library asset. Keep build 27 until runtime acceptance is recorded.
+Then launch the stable app from Homegrown Apps on Cernan and Jemison. Confirm About shows 4.6.6 (28), Settings opens with existing preferences intact, and Diagnostics reveals the local malformed-response folder. This smoke test does not require writing metadata to a Photos library asset. Owner runtime acceptance and Jemison cross-Mac verification are recorded above.
