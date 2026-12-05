@@ -1,3 +1,4 @@
+#if !PUBLIC_DISTRIBUTION
 import Foundation
 import Photos
 
@@ -512,3 +513,4 @@ actor PhotoLibraryIdentityWriteProbeRunner {
 }
 
 extension PhotosAppleScriptClient: PhotoLibraryDiagnosticsAppleScriptAccessing {}
+#endif

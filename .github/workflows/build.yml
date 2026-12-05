@@ -11,6 +11,7 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  PDC_RUN_PHOTOS_SCAN_BENCHMARK: '0'
 
 jobs:
   build:

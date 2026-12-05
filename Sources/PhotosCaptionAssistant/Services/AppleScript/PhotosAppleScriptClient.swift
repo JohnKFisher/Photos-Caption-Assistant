@@ -678,6 +678,7 @@ public actor PhotosAppleScriptClient: PhotosIntegrationClient, PhotosProcessMoni
         )
     }
 
+    #if !PUBLIC_DISTRIBUTION
     func inspectResolvedMediaItem(id: String) async throws -> PhotoLibraryResolvedMediaItem {
         let script = """
         \(mediaItemResolverAppleScript)
@@ -731,6 +732,7 @@ public actor PhotosAppleScriptClient: PhotosIntegrationClient, PhotosProcessMoni
 
         return inspections
     }
+    #endif
 
     func isMediaItem(id: String, inAlbumID: String) async throws -> Bool {
         let script = """

@@ -331,6 +331,7 @@ actor PhotoKitPhotosClient: PhotosIntegrationClient, ScopedIncrementalScanSource
         }
     }
 
+    #if !PUBLIC_DISTRIBUTION
     func inspectAsset(id: String) async -> PhotoLibraryResolvedMediaItem? {
         guard await authorizationState() == .available,
               let asset = try? resolveAsset(identifier: id)
@@ -356,6 +357,7 @@ actor PhotoKitPhotosClient: PhotosIntegrationClient, ScopedIncrementalScanSource
         }
         return result
     }
+    #endif
 
     func readMetadata(id: String) async throws -> ExistingMetadataState {
         guard #available(macOS 27.0, *) else {
@@ -1261,4 +1263,6 @@ actor PhotoKitPhotosClient: PhotosIntegrationClient, ScopedIncrementalScanSource
 
 }
 
+#if !PUBLIC_DISTRIBUTION
 extension PhotoKitPhotosClient: PhotoLibraryDiagnosticsPhotoKitAccessing {}
+#endif

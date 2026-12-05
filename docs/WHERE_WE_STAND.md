@@ -1,6 +1,6 @@
 # Photos Caption Assistant
 
-Current version/build: 4.6.6 (27)
+Current version/build: 4.6.6 (28), allocated for Stage 6F.3 Public qualification
 Current description logic version: 3.0.0
 
 ## Current status
@@ -17,16 +17,16 @@ Caption and keyword generation remains local through Ollama and `qwen2.5vl:7b`. 
 - Existing metadata is captured before analysis and passed to the native writer as a stale-change guard. Caption and keyword changes are submitted in one `performChanges` transaction. Keywords are reconciled as exact canonical values (Unicode NFC); replace behavior removes values outside the requested target, while merge/preserve/skip decisions remain in the existing run policy.
 - The app reads metadata back after a PhotoKit change and reports the observed result. If an operation's completion is ambiguous, it checks the actual target and baseline state rather than guessing or blindly repeating a partial mutation. PhotoKit does not provide a rollback guarantee for partially applied changes.
 - Normal albums, PhotoKit-exposed smart albums, and queued album enumeration use bounded pages and stable enumeration snapshots where available. macOS-only custom smart-album parity has not been verified against a real library. PhotoKit reads and previews support photos and videos, including hidden assets; this does not imply that every iCloud-only original is already locally available. Filenames use `PHAssetResource` lookup during enumeration to avoid an extra extended-metadata fetch per asset.
-- AppleScript remains for the older-OS compatibility backend and the explicitly invoked legacy identity write/restore diagnostic. The scan benchmark compares readers and is opt-in; it does not perform metadata writes.
+- AppleScript remains for the older-OS compatibility backend. The legacy identity write/restore probe and reader scan benchmark are Development-only tools; Public builds omit their controls. The malformed-model troubleshooting files remain local and available from the Public Diagnostics window.
 
 ## Working product behavior
 
 - Library, album, picker, and queued-album runs are available. Whole-library runs require explicit confirmation; no-prompt overwrites of metadata created outside the app require confirmation.
 - Overwrite policy and app ownership tags distinguish app-generated metadata from user-authored metadata. Resume state and queued albums remain in Application Support.
 - Normal PhotoKit runs queue every ID from the selected-scope snapshot before the first write. The existing pending-ID save is best effort, so durable recovery depends on that save succeeding. AppleScript library/album scans and queued-album runs retain discovered pending IDs; canceling during discovery may require a fresh run with the original scope to find items that were not yet queued. Explicit picker IDs remain queued during ordered preparation, then are replaced with canonical IDs before writes.
-- The UI remains a toolbar-first run workbench with dedicated Settings, Preview, Data & Storage, and Diagnostics windows. Preview can show completed photo/video items during a run.
+- The UI remains a toolbar-first run workbench with dedicated Settings, Preview, Data & Storage, and Diagnostics windows. In Public builds, Diagnostics reveals the local malformed-model response folder; developer benchmark and identity write-probe tools remain available only in Development builds. Preview can show completed photo/video items during a run.
 - Ollama setup and model download are explicit user actions. The app does not install Ollama, run remote installation scripts, upload media, or use cloud inference.
-- The build script produces a universal `arm64` + `x86_64` app. GitHub Actions build/test and release jobs use an Xcode 27 runner; release publishing remains driven by a checked-in Info.plist version change and is not triggered by this modernization.
+- The build script produces a universal `arm64` + `x86_64` app from root `VERSION` and `BUILD_NUMBER`. GitHub Actions build/test and release jobs use an Xcode 27 runner; automatic release publishing runs only when the marketing `VERSION` changes, with manual dispatch and existing tag safety preserved.
 
 ## Verification and known limits
 
@@ -35,7 +35,7 @@ Caption and keyword generation remains local through Ollama and `qwen2.5vl:7b`. 
 - No real Photos write test or performance benchmark has been run. The production library was not modified. Consequently, there are no measured throughput claims yet; the architecture removes AppleScript invocations and Photos lifecycle restarts from macOS 27+ normal runs, but end-to-end speed depends on library and asset availability.
 - Before relying on native writes, perform one caption/keyword write and restoration using a specifically designated disposable asset in the System Photo Library. An alternate library opened in Photos.app does not isolate PhotoKit. Verify the final caption and complete keyword set in Photos after each step; do not use an unrelated production-library item.
 - iCloud-only media may require downloading or can be temporarily unavailable. Limited Photos access is not sufficient for full-library or album runs. Compatibility behavior on macOS 15–26, Photos authorization/write behavior on macOS 27, and custom smart-album parity still need on-device acceptance.
-- Local packaged apps are ad-hoc signed by default unless a Developer ID signing identity is supplied. GitHub release notarization still needs the configured Apple signing and notarization secrets.
+- Development packages remain ad-hoc signed by default unless a Developer ID signing identity is supplied. Stage 6F.3 Public builds use centralized Developer ID signing, notarization, verification, retention, and Homegrown Apps publication; the existing GitHub release workflow keeps its configured signing and notarization secrets for future intentional version releases.
 
 ## Setup/runtime requirements
 

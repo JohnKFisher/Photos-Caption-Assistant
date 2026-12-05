@@ -20,6 +20,10 @@ Rationale: The bundle identifier is a durable app identity and should not be cas
 Status: approved
 Rationale: `Sources/PhotosCaptionAssistant/Resources/Info.plist` is the canonical source for marketing version and build number. Local or CI packaging must not auto-bump or derive version/build from generated artifacts.
 
+## 2026-12-05 — Use root VERSION and BUILD_NUMBER as authoritative build inputs
+Status: approved for Stage 6F.3; supersedes the 2026-04-14 Info.plist version-source decision
+Rationale: Root `VERSION` and `BUILD_NUMBER` are the single authoritative values for local, CI, and Public packaging. Automated tests and packaging steps do not mutate or increment either file. Build numbers are deliberately advanced and committed before a new build; an allocated number is not reused after a failed attempt.
+
 ## 2026-04-14 — Keep distribution ad-hoc signed and non-notarized for now
 Status: superseded by the 2026-07-04 Developer ID release workflow decision
 Rationale: This repo previously distributed personal-use, ad-hoc-signed macOS builds and did not use Developer ID signing or notarization. README and release notes had to describe the Gatekeeper implications honestly.
@@ -27,6 +31,14 @@ Rationale: This repo previously distributed personal-use, ad-hoc-signed macOS bu
 ## 2026-04-14 — Publish GitHub releases from version changes on main
 Status: approved
 Rationale: A checked-in version/build change on `main` is the publish signal. CI should create or update the corresponding GitHub Release using the existing `vX.Y.Z` tag shape and attach a DMG built from committed source.
+
+## 2026-12-05 — Trigger automatic GitHub releases only for marketing-version changes
+Status: approved for Stage 6F.3
+Rationale: Preserve automatic release capability when `VERSION` changes on `main`, and preserve deliberate `workflow_dispatch`. A build-number-only change must not create a GitHub release. When the root version files are first introduced, the workflow compares `VERSION` with the previous effective version, falling back to the prior Info.plist value, so this metadata migration does not publish another 4.6.6 release. Existing tag safety remains in force.
+
+## 2026-12-05 — Separate Public troubleshooting from developer Photos diagnostics
+Status: approved for Stage 6F.3
+Rationale: Public builds keep the local malformed-model response troubleshooting path, normal run errors, and run timing. The scan benchmark and legacy AppleScript identity write/restore probe are developer tools and are hidden from Public. Developer builds retain those tools. Production Photos backends and user data behavior are unchanged.
 
 ## 2026-07-04 — Use Developer ID signing and notarization for GitHub release DMGs
 Status: approved

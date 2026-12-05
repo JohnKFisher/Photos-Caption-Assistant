@@ -46,4 +46,4 @@ Treat `DECISIONS.md` as the record of durable product and architecture decisions
 
 When an approved decision is intentionally replaced, update or supersede the decision rather than leaving contradictory rules in force.
 
-The existing Info.plist-based version/build decision predates the current global `VERSION` + `BUILD_NUMBER` convention and should be superseded when this repository is retrofitted to that convention.
+Root `VERSION` and `BUILD_NUMBER` are authoritative for every packaged app. `Sources/PhotosCaptionAssistant/Resources/Info.plist` is a versionless app metadata template; packaging derives `CFBundleShortVersionString` and `CFBundleVersion` from the root files. Tests and package steps must not increment the counter.

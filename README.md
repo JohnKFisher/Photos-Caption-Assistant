@@ -92,7 +92,7 @@ The app stores its own resumable run state and settings under:
 
 Temporary previews, exports, and diagnostics are written to temporary folders on your Mac.
 
-The app includes Data & Storage and Diagnostics windows so you can inspect important local paths from inside the app.
+The app includes Data & Storage and Diagnostics windows. In the Public app, Diagnostics provides a Finder shortcut to the temporary folder used for malformed local-model responses. Those files stay on your Mac unless you choose to share them, and temporary files may be cleared between runs or during cleanup.
 
 ## Opening The App
 

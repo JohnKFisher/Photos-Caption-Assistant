@@ -30,6 +30,10 @@ mkdir -p "$OUTPUT_DIR"
 
 DMG_NAME="Photos-Caption-Assistant-v${VERSION}-build-${BUILD}-macOS-universal.dmg"
 FINAL_DMG="$OUTPUT_DIR/$DMG_NAME"
+if [[ -e "$FINAL_DMG" || -L "$FINAL_DMG" ]]; then
+  echo "Refusing to overwrite existing DMG: $FINAL_DMG" >&2
+  exit 1
+fi
 TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/photos-caption-assistant-dmg.XXXXXX")"
 STAGING_DIR="$TEMP_DIR/staging"
 RW_DMG="$TEMP_DIR/$DMG_NAME.rw.dmg"
@@ -50,7 +54,7 @@ hdiutil create \
   -format UDRW \
   "$RW_DMG"
 
-hdiutil convert "$RW_DMG" -ov -format UDZO -imagekey zlib-level=9 -o "$FINAL_DMG"
+hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$FINAL_DMG"
 
 if [[ -n "$CODE_SIGN_IDENTITY" ]]; then
   codesign --force --sign "$CODE_SIGN_IDENTITY" --timestamp "$FINAL_DMG"

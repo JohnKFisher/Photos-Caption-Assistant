@@ -6,19 +6,58 @@ INFO_PLIST_SOURCE="$ROOT_DIR/Sources/PhotosCaptionAssistant/Resources/Info.plist
 PROMPTS_SOURCE_DIR="$ROOT_DIR/Prompts"
 APP_NAME="Photos Caption Assistant"
 EXECUTABLE_NAME="PhotosCaptionAssistant"
-APP_BUNDLE="$ROOT_DIR/dist/$APP_NAME.app"
+APP_BUNDLE="${1:-$ROOT_DIR/dist/$APP_NAME.app}"
+BUILD_CATEGORY="${BUILD_CATEGORY:-Development}"
+SKIP_CODESIGN="${SKIP_CODESIGN:-0}"
 ARM64_TRIPLE="arm64-apple-macosx15.0"
 X86_64_TRIPLE="x86_64-apple-macosx15.0"
-ARM64_SCRATCH_PATH="$ROOT_DIR/.build/packaging/$ARM64_TRIPLE"
-X86_64_SCRATCH_PATH="$ROOT_DIR/.build/packaging/$X86_64_TRIPLE"
-UNIVERSAL_DIR="$ROOT_DIR/.build/packaging/universal"
-UNIVERSAL_BINARY="$UNIVERSAL_DIR/$EXECUTABLE_NAME"
+ARM64_SCRATCH_PATH="$ROOT_DIR/.build/packaging/$BUILD_CATEGORY/$ARM64_TRIPLE"
+X86_64_SCRATCH_PATH="$ROOT_DIR/.build/packaging/$BUILD_CATEGORY/$X86_64_TRIPLE"
+UNIVERSAL_DIR="$ROOT_DIR/.build/packaging/$BUILD_CATEGORY/universal"
+UNIVERSAL_WORK_DIR=""
 ICON_PATH="$ROOT_DIR/Sources/PhotosCaptionAssistant/Resources/AppIcon.icns"
 ENTITLEMENTS_PATH="$ROOT_DIR/Sources/PhotosCaptionAssistant/Resources/PhotosCaptionAssistant.entitlements"
 CODE_SIGN_IDENTITY="${MACOS_CODESIGN_IDENTITY:-}"
 
+if [[ $# -gt 1 ]]; then
+  echo "Usage: $0 [output-app-path]" >&2
+  exit 2
+fi
+
+case "$BUILD_CATEGORY" in
+  Development|Public) ;;
+  *) echo "BUILD_CATEGORY must be Development or Public: $BUILD_CATEGORY" >&2; exit 2 ;;
+esac
+
+case "$SKIP_CODESIGN" in
+  0|1) ;;
+  *) echo "SKIP_CODESIGN must be 0 or 1: $SKIP_CODESIGN" >&2; exit 2 ;;
+esac
+
 plist_read() {
   /usr/libexec/PlistBuddy -c "Print :$2" "$1"
+}
+
+swift_build_product() {
+  local triple="$1"
+  local scratch_path="$2"
+
+  if [[ "$BUILD_CATEGORY" == "Public" ]]; then
+    swift build \
+      -c release \
+      --triple "$triple" \
+      --scratch-path "$scratch_path" \
+      --package-path "$ROOT_DIR" \
+      -Xswiftc -DPUBLIC_DISTRIBUTION \
+      --product "$EXECUTABLE_NAME"
+  else
+    swift build \
+      -c release \
+      --triple "$triple" \
+      --scratch-path "$scratch_path" \
+      --package-path "$ROOT_DIR" \
+      --product "$EXECUTABLE_NAME"
+  fi
 }
 
 swift_bin_path() {
@@ -54,8 +93,13 @@ if [[ ! -f "$ENTITLEMENTS_PATH" ]]; then
   exit 1
 fi
 
-CURRENT_VERSION="$(plist_read "$INFO_PLIST_SOURCE" CFBundleShortVersionString)"
-CURRENT_BUILD="$(plist_read "$INFO_PLIST_SOURCE" CFBundleVersion)"
+if [[ ! -f "$ROOT_DIR/VERSION" || ! -f "$ROOT_DIR/BUILD_NUMBER" ]]; then
+  echo "Missing authoritative root VERSION or BUILD_NUMBER file." >&2
+  exit 1
+fi
+
+CURRENT_VERSION="$(tr -d '\r\n' < "$ROOT_DIR/VERSION")"
+CURRENT_BUILD="$(tr -d '\r\n' < "$ROOT_DIR/BUILD_NUMBER")"
 
 if [[ ! "$CURRENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "CFBundleShortVersionString must be in major.minor.patch form: $CURRENT_VERSION" >&2
@@ -67,23 +111,18 @@ if [[ ! "$CURRENT_BUILD" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
+if [[ -e "$APP_BUNDLE" || -L "$APP_BUNDLE" ]]; then
+  echo "Refusing to overwrite existing app bundle: $APP_BUNDLE" >&2
+  exit 1
+fi
+
 ARM64_BIN_PATH="$(swift_bin_path "$ARM64_TRIPLE" "$ARM64_SCRATCH_PATH")"
 X86_64_BIN_PATH="$(swift_bin_path "$X86_64_TRIPLE" "$X86_64_SCRATCH_PATH")"
 ARM64_BINARY="$ARM64_BIN_PATH/$EXECUTABLE_NAME"
 X86_64_BINARY="$X86_64_BIN_PATH/$EXECUTABLE_NAME"
 
-swift build \
-  -c release \
-  --triple "$ARM64_TRIPLE" \
-  --scratch-path "$ARM64_SCRATCH_PATH" \
-  --package-path "$ROOT_DIR" \
-  --product "$EXECUTABLE_NAME"
-swift build \
-  -c release \
-  --triple "$X86_64_TRIPLE" \
-  --scratch-path "$X86_64_SCRATCH_PATH" \
-  --package-path "$ROOT_DIR" \
-  --product "$EXECUTABLE_NAME"
+swift_build_product "$ARM64_TRIPLE" "$ARM64_SCRATCH_PATH"
+swift_build_product "$X86_64_TRIPLE" "$X86_64_SCRATCH_PATH"
 
 if [[ ! -f "$ARM64_BINARY" ]]; then
   echo "Missing arm64 release binary: $ARM64_BINARY" >&2
@@ -108,6 +147,9 @@ if [[ "$X86_64_ARCHS" != "x86_64" ]]; then
 fi
 
 mkdir -p "$UNIVERSAL_DIR"
+UNIVERSAL_WORK_DIR="$(mktemp -d "$UNIVERSAL_DIR/build.XXXXXX")"
+trap 'rm -rf "$UNIVERSAL_WORK_DIR"' EXIT
+UNIVERSAL_BINARY="$UNIVERSAL_WORK_DIR/$EXECUTABLE_NAME"
 lipo -create -output "$UNIVERSAL_BINARY" "$ARM64_BINARY" "$X86_64_BINARY"
 
 if [[ ! -f "$UNIVERSAL_BINARY" ]]; then
@@ -123,7 +165,8 @@ for required_arch in arm64 x86_64; do
   fi
 done
 
-rm -rf "$APP_BUNDLE"
+mkdir -p "$(dirname "$APP_BUNDLE")"
+mkdir "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/Prompts"
 cp "$UNIVERSAL_BINARY" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
@@ -131,42 +174,15 @@ cp "$ICON_PATH" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 cp "$PROMPTS_SOURCE_DIR/photoprompt.txt" "$APP_BUNDLE/Contents/Resources/Prompts/photoprompt.txt"
 cp "$PROMPTS_SOURCE_DIR/videoprompt.txt" "$APP_BUNDLE/Contents/Resources/Prompts/videoprompt.txt"
 
-cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleDisplayName</key>
-    <string>$APP_NAME</string>
-    <key>CFBundleExecutable</key>
-    <string>$EXECUTABLE_NAME</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.jkfisher.PhotosCaptionAssistant</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>$EXECUTABLE_NAME</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>$CURRENT_VERSION</string>
-    <key>CFBundleVersion</key>
-    <string>$CURRENT_BUILD</string>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>15.0</string>
-    <key>NSAppleEventsUsageDescription</key>
-    <string>Photos Caption Assistant needs automation access to read from Photos and update captions and keywords in Photos.</string>
-    <key>NSPhotoLibraryUsageDescription</key>
-    <string>Photos Caption Assistant reads selected photos and videos and writes generated captions and keywords back to Photos.</string>
-    <key>NSPrincipalClass</key>
-    <string>NSApplication</string>
-</dict>
-</plist>
-PLIST
+cp "$INFO_PLIST_SOURCE" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleDevelopmentRegion string en' "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string $EXECUTABLE_NAME" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleInfoDictionaryVersion string 6.0' "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :CFBundlePackageType string APPL' "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $CURRENT_VERSION" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $CURRENT_BUILD" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :LSMinimumSystemVersion string 15.0' "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :NSPrincipalClass string NSApplication' "$APP_BUNDLE/Contents/Info.plist"
 
 printf 'APPL????' > "$APP_BUNDLE/Contents/PkgInfo"
 
@@ -204,7 +220,9 @@ cmp -s "$PROMPTS_SOURCE_DIR/videoprompt.txt" "$APP_BUNDLE/Contents/Resources/Pro
 
 xattr -cr "$APP_BUNDLE"
 
-if [[ -n "$CODE_SIGN_IDENTITY" ]]; then
+if [[ "$SKIP_CODESIGN" == "1" ]]; then
+  echo "Signing deferred to centralized signing service."
+elif [[ -n "$CODE_SIGN_IDENTITY" ]]; then
   codesign --force --sign "$CODE_SIGN_IDENTITY" --options runtime --timestamp \
     --entitlements "$ENTITLEMENTS_PATH" "$APP_BUNDLE"
 else
@@ -216,12 +234,17 @@ if xattr -p com.apple.FinderInfo "$APP_BUNDLE" >/dev/null 2>&1; then
   xattr -d com.apple.FinderInfo "$APP_BUNDLE"
 fi
 
-codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+if [[ "$SKIP_CODESIGN" == "0" ]]; then
+  codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+fi
 
 echo "Built: $APP_BUNDLE"
 echo "Version: $CURRENT_VERSION ($CURRENT_BUILD)"
 echo "Architectures: $UNIVERSAL_ARCHS"
-if [[ -n "$CODE_SIGN_IDENTITY" ]]; then
+echo "Category: $BUILD_CATEGORY"
+if [[ "$SKIP_CODESIGN" == "1" ]]; then
+  echo "Signing: deferred to centralized service"
+elif [[ -n "$CODE_SIGN_IDENTITY" ]]; then
   echo "Signing: Developer ID ($CODE_SIGN_IDENTITY)"
 else
   echo "Signing: ad-hoc"

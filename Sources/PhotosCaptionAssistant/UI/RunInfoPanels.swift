@@ -288,6 +288,7 @@ struct DataStoragePanelView: View {
                     onReveal: onRevealQueuedAlbumsConfig,
                     onCopy: { onCopyPath(storagePaths.captionWorkflowConfigurationFile.path) }
                 )
+                #if !PUBLIC_DISTRIBUTION
                 pathRow(
                     "Temp Reports",
                     storagePaths.benchmarkTempRoot.path,
@@ -295,6 +296,7 @@ struct DataStoragePanelView: View {
                     onReveal: onRevealBenchmarkTempFolder,
                     onCopy: { onCopyPath(storagePaths.benchmarkTempRoot.path) }
                 )
+                #endif
                 pathRow(
                     "Temp Previews",
                     storagePaths.previewTempRoot.path,
@@ -303,6 +305,7 @@ struct DataStoragePanelView: View {
                     onCopy: { onCopyPath(storagePaths.previewTempRoot.path) }
                 )
 
+                #if !PUBLIC_DISTRIBUTION
                 if let latestBenchmarkReportURL {
                     pathRow(
                         "Latest Benchmark Report",
@@ -322,6 +325,7 @@ struct DataStoragePanelView: View {
                         onCopy: { onCopyPath(latestIdentityWriteProbeReportURL.path) }
                     )
                 }
+                #endif
 
                 Text(resumablePendingCount > 0
                     ? "Saved run state currently tracks \(resumablePendingCount) pending item(s)."
@@ -436,6 +440,29 @@ struct DiagnosticsPanelView: View {
     var body: some View {
         GroupBox("Diagnostics") {
             VStack(alignment: .leading, spacing: 12) {
+                #if PUBLIC_DISTRIBUTION
+                Text("When the local model returns malformed output, the app may save its raw response here to help troubleshoot a failed run. These temporary files stay on this Mac unless you choose to share them.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(viewModel.qwenResponseDiagnosticsFolderPath)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                    .foregroundStyle(.secondary)
+
+                HStack {
+                    Button("Reveal Local Diagnostics") {
+                        viewModel.revealQwenResponseDiagnosticsFolder()
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button("Copy Folder Path") {
+                        viewModel.copyPath(viewModel.qwenResponseDiagnosticsFolderPath)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                #else
                 Text("Benchmark album override is optional. The legacy AppleScript identity probe needs explicit sacrificial/control asset IDs and will prompt before writing anything. It targets the library open in Photos.app and does not test native PhotoKit writes.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -540,6 +567,7 @@ struct DiagnosticsPanelView: View {
                         }
                     }
                 }
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

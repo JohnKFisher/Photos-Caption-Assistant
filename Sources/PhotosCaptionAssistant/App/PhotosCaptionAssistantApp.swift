@@ -58,7 +58,9 @@ struct PhotosCaptionAssistantApp: App {
             AppInfoCommands()
             WindowAccessCommands(viewModel: viewModel)
             RunCommands(viewModel: viewModel)
+            #if !PUBLIC_DISTRIBUTION
             DiagnosticCommands(viewModel: viewModel)
+            #endif
         }
 
         Window("Preview", id: AppSceneID.preview) {

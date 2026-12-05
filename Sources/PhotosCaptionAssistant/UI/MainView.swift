@@ -394,7 +394,9 @@ final class AppViewModel: ObservableObject {
     private var lastCompletedItemCompletedAt: Date?
     private var immersiveCadence = ImmersivePlaybackCadence()
     private var retainedPreviewFileURLs: Set<URL> = []
+    #if !PUBLIC_DISTRIBUTION
     private var lastScanBenchmarkReport: PhotoKitScanBenchmarkReport?
+    #endif
     private var preflightCountCache: [String: Int] = [:]
     private var albumRefreshGeneration = 0
     private var albumCountRefreshTask: Task<Void, Never>?
@@ -409,8 +411,10 @@ final class AppViewModel: ObservableObject {
     private let storagePaths = AppStoragePaths.make()
     private let storageMigrator = AppStorageMigrator()
     private lazy var capabilityProbe = CapabilityProbe(photosClient: photosClient, ollamaManager: ollamaManager)
+    #if !PUBLIC_DISTRIBUTION
     private lazy var scanBenchmarkRunner = PhotoLibraryScanBenchmarkRunner(appleScriptClient: appleScriptPhotosClient)
     private lazy var identityWriteProbeRunner = PhotoLibraryIdentityWriteProbeRunner(appleScriptClient: appleScriptPhotosClient)
+    #endif
     private lazy var coordinator = RunCoordinator(
         photosWriter: photosClient,
         analyzer: QwenVisionLanguageAnalyzer(),
@@ -895,6 +899,22 @@ final class AppViewModel: ObservableObject {
         revealInFinder(storagePaths.previewTempRoot)
     }
 
+    var qwenResponseDiagnosticsFolderPath: String {
+        storagePaths.qwenResponseDiagnosticsTempRoot.path
+    }
+
+    func revealQwenResponseDiagnosticsFolder() {
+        do {
+            try FileManager.default.createDirectory(
+                at: storagePaths.qwenResponseDiagnosticsTempRoot,
+                withIntermediateDirectories: true
+            )
+            revealInFinder(storagePaths.qwenResponseDiagnosticsTempRoot)
+        } catch {
+            showMessage(title: "Open Diagnostics Folder Failed", message: error.localizedDescription)
+        }
+    }
+
     func revealLatestScanBenchmarkReport() {
         guard let lastScanBenchmarkReportURL else { return }
         revealInFinder(lastScanBenchmarkReportURL)
@@ -1029,6 +1049,7 @@ final class AppViewModel: ObservableObject {
         cancelPendingRunPrompts()
     }
 
+    #if !PUBLIC_DISTRIBUTION
     func runScanBenchmarkFromMenu() async {
         guard !isRunning, !isRunAdmissionActive, !isPreparingModel, !isRunningScanBenchmark, !isRunningIdentityWriteProbe else { return }
 
@@ -1233,6 +1254,7 @@ final class AppViewModel: ObservableObject {
             }
         }
     }
+    #endif
 
     func resolveConflictPrompt(overwrite: Bool) {
         finishConflictPrompt(returning: overwrite)
@@ -2656,6 +2678,7 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: compactLayout ? 4 : 6) {
                 statusLine(text: viewModel.ollamaStatusMessage, isBusy: viewModel.isPreparingModel)
 
+                #if !PUBLIC_DISTRIBUTION
                 if let benchmarkStatusMessage = viewModel.benchmarkStatusMessage {
                     statusLine(text: benchmarkStatusMessage, isBusy: viewModel.isRunningScanBenchmark)
                 }
@@ -2663,6 +2686,7 @@ struct MainView: View {
                 if let identityProbeStatusMessage = viewModel.identityProbeStatusMessage {
                     statusLine(text: identityProbeStatusMessage, isBusy: viewModel.isRunningIdentityWriteProbe)
                 }
+                #endif
 
                 if let runStatusMessage = viewModel.runStatusMessage, viewModel.isRunning {
                     statusLine(text: runStatusMessage, isBusy: true)
@@ -2759,6 +2783,7 @@ private enum MainWorkbenchLayoutMode {
     }
 }
 
+#if !PUBLIC_DISTRIBUTION
 struct DiagnosticCommands: Commands {
     @ObservedObject var viewModel: AppViewModel
 
@@ -2785,3 +2810,4 @@ struct DiagnosticCommands: Commands {
         }
     }
 }
+#endif

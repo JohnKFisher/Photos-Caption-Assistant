@@ -1,3 +1,4 @@
+#if !PUBLIC_DISTRIBUTION
 import Foundation
 import Photos
 
@@ -916,3 +917,4 @@ struct PhotoKitScanBenchmarkPageParityReport: Codable, Sendable {
             && appleScriptAssetCount == photoKitAssetCount
     }
 }
+#endif

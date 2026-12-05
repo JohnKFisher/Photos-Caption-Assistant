@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - Sources/PhotosCaptionAssistant/Resources/Info.plist
+      - VERSION
   workflow_dispatch:
 
 permissions:
@@ -13,9 +13,59 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  PDC_RUN_PHOTOS_SCAN_BENCHMARK: '0'
 
 jobs:
+  release_gate:
+    runs-on: xcode-27
+    outputs:
+      should_release: ${{ steps.gate.outputs.should_release }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Require a marketing-version change for automatic releases
+        id: gate
+        env:
+          PREVIOUS_COMMIT: ${{ github.event.before }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "Manual release dispatch was requested."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CURRENT_VERSION="$(tr -d '\r\n' < VERSION)"
+          if [[ ! "$PREVIOUS_COMMIT" =~ ^[0-9a-fA-F]{40}$ || "$PREVIOUS_COMMIT" =~ ^0{40}$ ]]; then
+            echo "Push event did not provide a usable before-commit; refusing automatic release." >&2
+            exit 1
+          fi
+          if ! git cat-file -e "${PREVIOUS_COMMIT}^{commit}"; then
+            echo "Push before-commit is unavailable; refusing automatic release." >&2
+            exit 1
+          fi
+          if git cat-file -e "$PREVIOUS_COMMIT:VERSION" 2>/dev/null; then
+            PREVIOUS_VERSION="$(git show "$PREVIOUS_COMMIT:VERSION" | tr -d '\r\n')"
+          else
+            PREVIOUS_INFO_PLIST="$RUNNER_TEMP/previous-info.plist"
+            git show "$PREVIOUS_COMMIT:Sources/PhotosCaptionAssistant/Resources/Info.plist" > "$PREVIOUS_INFO_PLIST"
+            PREVIOUS_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PREVIOUS_INFO_PLIST")"
+          fi
+
+          if [[ "$CURRENT_VERSION" == "$PREVIOUS_VERSION" ]]; then
+            echo "Marketing version remains $CURRENT_VERSION; build metadata changes do not publish a GitHub release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Marketing version changed from $PREVIOUS_VERSION to $CURRENT_VERSION."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: release_gate
+    if: needs.release_gate.outputs.should_release == 'true'
     runs-on: xcode-27
 
     steps:
@@ -64,6 +114,7 @@ jobs:
       - name: Build packaged app
         env:
           MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+          BUILD_CATEGORY: Public
         run: |
           if [[ -z "$MACOS_CODESIGN_IDENTITY" ]]; then
             echo "Missing MACOS_CODESIGN_IDENTITY secret." >&2
@@ -79,9 +130,8 @@ jobs:
       - name: Read release metadata
         id: metadata
         run: |
-          INFO_PLIST="Sources/PhotosCaptionAssistant/Resources/Info.plist"
-          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")"
-          BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST")"
+          VERSION="$(tr -d '\r\n' < VERSION)"
+          BUILD="$(tr -d '\r\n' < BUILD_NUMBER)"
           TAG="v$VERSION"
           RELEASE_NAME="Photos Caption Assistant v$VERSION (build $BUILD)"
           DMG_PATH="$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
