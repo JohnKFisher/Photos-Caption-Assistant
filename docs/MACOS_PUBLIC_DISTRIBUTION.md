@@ -41,3 +41,29 @@ The separate Build workflow may compile, test, and package on pushes to `main`; 
 ## Photos test safety
 
 Automated tests use test doubles and temporary fixtures. They must not modify a real Photos library asset. CI sets `PDC_RUN_PHOTOS_SCAN_BENCHMARK=0`; only an explicit local opt-in runs the read-only library parity benchmark. Owner runtime acceptance can confirm launch, About version/build, Settings, and the local Diagnostics folder without running a metadata write operation.
+
+## Stage 6F.3 qualification — 4.6.6 (28)
+
+- Source commit: `e2860a032f54224306177e9051d295802858b33d`; committed tree `2ee02fbec28ab041f04176056c7fdff5c32538cd`; `git archive` SHA-256 `de2041a760d32898af23553cd5755a58a25bcf86072ef0e74cd315080e0dca6c`. The builder recorded identical source state before and after the build.
+- `env -u PDC_RUN_PHOTOS_SCAN_BENCHMARK swift test` passed. Public-configuration release compilation passed. GitHub Build workflow passed build, tests, package and artifact upload. The GitHub Release gate passed and skipped the release job; no GitHub release was created.
+- Public build evidence is in `~/Development/Validation/PhotosCaptionAssistant-Public-v4.6.6-build28/Evidence/build-record.json`. The final app and DMG both passed the Public verifier, including identity, version/build, universal architecture, existing entitlements, Developer ID signature, hardened runtime, timestamp, stapled notarization, and Gatekeeper assessment. The build contains no SwiftPM resource bundles or nested code bundles.
+- Signing requests: app `15c149ed-831f-4e53-a2eb-5a5ca241a578`; DMG `3fe30371-2f4b-4d16-9de3-01a0494329da`. Apple accepted and the notarization service stapled and verified the app request `0eca2fa9-cf93-4e40-87ae-7cf474daec49` and DMG request `638d381e-5dc8-4cea-aa91-dadccab787de`.
+- Final artifacts: `~/Development/Validation/PhotosCaptionAssistant-Public-v4.6.6-build28/Final/Photos Caption Assistant.app` and `~/Development/Validation/PhotosCaptionAssistant-Public-v4.6.6-build28/Final/Photos-Caption-Assistant-v4.6.6-build-28-macOS-universal.dmg`.
+
+### Publication
+
+- Publisher request: `f87238d0-4690-4437-ad6d-f4ad1e76d8a0`.
+- Retained build: `/Volumes/5TB External/Development/Builds/PhotosCaptionAssistant-Public-v4.6.6-build28`.
+- Cernan publication state: `installed_verified`; the stable `Photos Caption Assistant.app` is build 28. The published copy passed the existing private-delivery verification with only the qualified outer-bundle FinderInfo warning. Jemison confirmation is pending.
+- The version-numbered `Photos Caption Assistant 4.6.6 (27).app` remains in Homegrown Apps for rollback until owner acceptance.
+- The publisher's strict retained-DMG verifier reported `dmg.format` and `dmg.mount` unverified in its App Sandbox (`hdiutil attach` returned `Device not configured`). The original candidate DMG passed full verification before submission. Publisher evidence records the byte-identical preflight result and successful in-sandbox signature, stapler, and Gatekeeper checks; retention and publication completed. No manual delivery or central-service change was needed.
+
+### Owner acceptance
+
+From Jemison, confirm iCloud delivery and record the result on Cernan:
+
+```sh
+ssh cernan '$HOME/Development/Tools/sidelark-publishing/bin/sidelark-publish remote-script' | /bin/sh -s -- f87238d0-4690-4437-ad6d-f4ad1e76d8a0
+```
+
+Then launch the stable app from Homegrown Apps on Cernan and Jemison. Confirm About shows 4.6.6 (28), Settings opens with existing preferences intact, and Diagnostics reveals the local malformed-response folder. This smoke test does not require writing metadata to a Photos library asset. Keep build 27 until runtime acceptance is recorded.
